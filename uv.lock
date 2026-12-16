@@ -1179,7 +1179,7 @@ wheels = [
 
 [[package]]
 name = "langchain-cloudflare"
-version = "0.4.4"
+version = "0.4.5"
 source = { editable = "libs/langchain-cloudflare" }
 dependencies = [
     { name = "httpx" },

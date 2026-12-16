@@ -140,7 +140,9 @@ async def test_binding_js_response_preserves_answers_and_usage(model):
 
 
 # MARK: - ERRORS
-@pytest.mark.parametrize("model", DECISION_MODELS[:2])
+@pytest.mark.parametrize(
+    "model", [m for m in DECISION_MODELS if m != "@cf/cloudflare/clef-omni"]
+)
 @pytest.mark.parametrize("field", ["audio", "videos"])
 @pytest.mark.parametrize("transport", ["sync", "async", "binding"])
 async def test_media_rejected_before_transport(model, field, transport):

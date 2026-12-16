@@ -1,4 +1,4 @@
-"""Cloudflare Workers AI decision models (Clef, Clef Flash, and Clef Omni)."""
+"""Cloudflare Workers AI decision models (Clef, Clef Flash, Clef Omni, and Clef 2)."""
 
 # MARK: - IMPORTS
 from typing import Any, Dict, List, Literal, Optional, Union
@@ -10,6 +10,7 @@ DECISION_MODELS = (
     "@cf/cloudflare/clef",
     "@cf/cloudflare/clef-flash",
     "@cf/cloudflare/clef-omni",
+    "@cf/cloudflare/clef-2",
 )
 
 
@@ -42,7 +43,10 @@ class CloudflareWorkersAIDecisionModel(WorkersAINativeModel):
     """
 
     model_name: Literal[
-        "@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-omni"
+        "@cf/cloudflare/clef",
+        "@cf/cloudflare/clef-flash",
+        "@cf/cloudflare/clef-omni",
+        "@cf/cloudflare/clef-2",
     ] = "@cf/cloudflare/clef"
 
     # MARK: - PAYLOAD
@@ -83,7 +87,8 @@ class CloudflareWorkersAIDecisionModel(WorkersAINativeModel):
 
         ``questions`` maps 1–64 IDs to native question objects. Optional images
         are embedded PNG/JPEG/WebP data URLs or ``{content_type, base64}``
-        objects; remote URLs are unsupported. Clef Omni also accepts ``audio``
+        objects (up to 32 for Clef 2, 4 for the other models); remote URLs are
+        unsupported. Clef Omni also accepts ``audio``
         (WAV/MP3) and ``videos`` (MP4/WebM) in the same embedded formats.
         Use :meth:`aevaluate` in Workers.
         """

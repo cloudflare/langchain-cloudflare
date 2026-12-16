@@ -68,6 +68,32 @@ For chat dynamic routes (`model="dynamic/<route name>"`), message
 provider does not report a model, `model_name` is `None`. Each message preserves
 its model identity when a batch uses different fallback models.
 
+### Voice agents (PhoneLLM)
+
+[`@cf/daily-co/phonellm-mini-alpha-2`](https://developers.cloudflare.com/workers-ai/models/phonellm-mini-alpha-2/)
+is a chat model tuned for voice agents. It reads and writes text, so speech
+recognition and speech synthesis go on either side of it:
+
+```text
+[audio] -> [Whisper] -> [PhoneLLM + tools] -> [Aura 2] -> [audio]
+```
+
+```python
+llm = ChatCloudflareWorkersAI(model="@cf/daily-co/phonellm-mini-alpha-2")
+for chunk in llm.stream("Why is the sky blue? Answer in one spoken sentence."):
+    print(chunk.text, end="")
+```
+
+Keep tool parameters flat (strings and numbers): PhoneLLM often gets nested
+objects and lists wrong in ordinary tool calls. Structured output is not
+affected, because the library enforces its schema for this model.
+
+Leave thinking off, which is the default: with
+`chat_template_kwargs={"enable_thinking": True}` the model writes its reasoning
+and a `</think>` tag into the reply text. Streaming needs REST; Worker bindings
+return the whole reply. The Worker example runs a complete spoken turn at
+`/voice`, using the shared [`voice.py`](examples/workers/src/voice.py).
+
 ## Extraction Models (Clairic)
 
 `CloudflareWorkersAIExtractionModel` supports the preview
@@ -291,7 +317,8 @@ existing Worker example supports agent mode on `/native-structured`.
 `CloudflareWorkersAIDecisionModel` supports
 [`@cf/cloudflare/clef`](https://developers.cloudflare.com/workers-ai/models/clef/),
 [`@cf/cloudflare/clef-flash`](https://developers.cloudflare.com/workers-ai/models/clef-flash/),
-and [`@cf/cloudflare/clef-omni`](https://developers.cloudflare.com/workers-ai/models/clef-omni/).
+[`@cf/cloudflare/clef-omni`](https://developers.cloudflare.com/workers-ai/models/clef-omni/),
+and [`@cf/cloudflare/clef-2`](https://developers.cloudflare.com/workers-ai/models/clef-2/).
 They evaluate text or JSON state against typed questions and return probabilities.
 Question types are `noul` (yes/no probability), `choice` (an option with its
 probability distribution), and `score` (a probability-weighted ordered rubric).
@@ -337,7 +364,8 @@ binding: Clef's and Clairic's REST validators reject `options.rejectIfBusy`
 with HTTP 422, so REST construction with it raises `ValueError`. Clef and Clef Flash are not currently supported through
 dynamic routing. Results preserve `model`, `answers`,
 and `usage` fields. Pass optional `images` as embedded PNG/JPEG/WebP data URLs or
-`{"content_type": "image/png", "base64": "..."}` objects (up to four images).
+`{"content_type": "image/png", "base64": "..."}` objects (up to 32 images for
+Clef 2, four for the other models).
 The Worker example exposes this operation at `/decision`.
 
 ### Clef Omni audio and video

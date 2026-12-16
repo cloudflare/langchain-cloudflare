@@ -614,16 +614,16 @@ class TestForcedToolChoiceEmulation:
     @pytest.mark.parametrize("tool_choice", ["any", "required", "_Facts"])
     def test_forced_single_tool_is_identified(self, tool_choice):
         llm, params = self._params(self.MISTRAL, [_Facts], tool_choice)
-        assert llm._stripped_forced_tool(params) == "_Facts"
+        assert llm._forced_text_tool(params) == "_Facts"
 
     def test_ambiguous_or_supported_choices_are_not_emulated(self):
         llm, params = self._params(self.MISTRAL, [_Facts, _Other], "required")
-        assert llm._stripped_forced_tool(params) is None
+        assert llm._forced_text_tool(params) is None
         llm, params = self._params(self.MISTRAL, [_Facts], "auto")
-        assert llm._stripped_forced_tool(params) is None
+        assert llm._forced_text_tool(params) is None
         # Models that honor tool_choice are left to the provider.
         llm, params = self._params("@cf/qwen/qwen3.8-27b", [_Facts], "required")
-        assert llm._stripped_forced_tool(params) is None
+        assert llm._forced_text_tool(params) is None
 
     @pytest.mark.parametrize(
         "content",
@@ -685,6 +685,41 @@ class TestForcedToolChoiceEmulation:
         assert "tool_choice" not in sent
         assert result.generations[0].message.tool_calls[0]["name"] == "_Facts"
 
+    PHONELLM = "@cf/daily-co/phonellm-mini-alpha-2"
+
+    @pytest.mark.parametrize("tool_choice", ["any", "_Facts"])
+    def test_phonellm_forced_tool_is_sent_as_json_schema(self, tool_choice):
+        """The tool stays visible while response_format enforces its schema."""
+        from unittest.mock import MagicMock
+
+        llm, params = self._params(self.PHONELLM, [_Facts], tool_choice)
+        response = MagicMock(headers={})
+        response.json.return_value = {
+            "result": {
+                "choices": [{"message": {"content": '{"company": "Apple Inc"}'}}]
+            }
+        }
+        llm.client.post = MagicMock(return_value=response)  # type: ignore[method-assign]
+
+        result = llm._generate([HumanMessage("hi")], **params)
+
+        sent = llm.client.post.call_args.kwargs["json"]
+        tool = sent["tools"][0]["function"]
+        assert sent["tool_choice"] == "none"
+        assert sent["response_format"] == {
+            "type": "json_schema",
+            "json_schema": tool["parameters"],
+        }
+        call = result.generations[0].message.tool_calls[0]
+        assert (call["name"], call["args"]) == ("_Facts", {"company": "Apple Inc"})
+
+    def test_phonellm_unforced_or_ambiguous_tools_are_unchanged(self):
+        for tools, choice in (([_Facts], "auto"), ([_Facts, _Other], "any")):
+            llm, params = self._params(self.PHONELLM, tools, choice)
+            name = llm._forced_text_tool(params)
+            assert name is None
+            assert llm._constrain_forced_tool(params, name) == params
+
 
 # MARK: - Model Behavior Lookup Tests
 
@@ -700,12 +735,13 @@ class TestGetModelBehavior:
         "@cf/google/gemma-4-26b-a4b-it": "gemma",
         "@cf/openai/gpt-oss-120b": "gpt-oss",
         "@cf/deepseek-ai/deepseek-v4-pro-0813": "deepseek",
-        "@cf/deepseek-ai/deepseek-v4.1-flash-1017": "deepseek",
+        "@cf/deepseek-ai/deepseek-v4.1-flash-1214": "deepseek",
         "@cf/thinkingmachines/inkling-2-small": "inkling",
         "@cf/moonshotai/kimi-k2.6": "kimi",
         "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "llama",
         "@cf/mistralai/mistral-small-3.1-24b-instruct": "mistral",
         "@cf/nvidia/nemotron-3-120b-a12b": "nemotron",
+        "@cf/daily-co/phonellm-mini-alpha-2": "phonellm",
         "@cf/qwen/qwen3-30b-a3b-fp8": "qwen",
     }
 

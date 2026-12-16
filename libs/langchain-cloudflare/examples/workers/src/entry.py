@@ -12,6 +12,7 @@ Features demonstrated:
 - Vectorize operations (insert, search, delete)
 - AI Search retrieval
 - D1 database operations
+- Voice agent turn (speech in, speech out) around PhoneLLM
 
 All endpoints accept an optional "model" parameter in the request body to specify
 which Workers AI model to use. Defaults to Qwen if not specified.
@@ -27,6 +28,7 @@ from models import (
 )
 from system_one import extract_announcements
 from tools import ALL_TOOLS, get_stock_price, get_weather
+from voice import VOICE_MODEL, run_voice_turn
 from workers import Response, WorkerEntrypoint
 
 from langchain_cloudflare import (
@@ -37,6 +39,10 @@ from langchain_cloudflare import (
     CloudflareVectorize,
     CloudflareWorkersAIDecisionModel,
     CloudflareWorkersAIExtractionModel,
+)
+from langchain_cloudflare.bindings import (
+    convert_binding_response_to_rest_format,
+    convert_payload_for_binding,
 )
 from langchain_cloudflare.decision_models import DECISION_MODELS
 from langchain_cloudflare.embeddings import CloudflareWorkersAIEmbeddings
@@ -52,8 +58,9 @@ SUPPORTED_MODELS = [
     "@cf/zai-org/glm-5.3",
     "@cf/openai/gpt-oss-120b",
     "@cf/openai/gpt-oss-20b",
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "@cf/thinkingmachines/inkling-2-small",
+    "@cf/daily-co/phonellm-mini-alpha-2",
     "@cf/google/gemma-4-26b-a4b-it",
 ]
 
@@ -123,6 +130,8 @@ class Default(WorkerEntrypoint):
                 return await self.handle_agent_structured_json_schema(request)
             elif path == "agent-tools":
                 return await self.handle_agent_tools(request)
+            elif path == "voice":
+                return await self.handle_voice(request)
             # Vectorize endpoints
             elif path == "vectorize-insert":
                 return await self.handle_vectorize_insert(request)
@@ -226,6 +235,7 @@ class Default(WorkerEntrypoint):
                     "/multi-turn": "Multi-turn conversation with tools",
                     "/agent-structured": "create_agent with structured output",
                     "/agent-tools": "create_agent with tools",
+                    "/voice": "Voice agent turn: base64 audio in, MP3 audio out",
                     "/vectorize-insert": "Insert documents into Vectorize",
                     "/vectorize-search": "Similarity search (rerank=true)",
                     "/vectorize-delete": "Delete documents from Vectorize",
@@ -941,6 +951,39 @@ Return JSON with an "announcements" array. Each announcement should have:
                 "result": str(result),
             }
         )
+
+    # MARK: - Voice Handler
+
+    async def handle_voice(self, request):
+        """Run one spoken turn: transcribe, answer with tools, synthesize.
+
+        Body: audio (base64 WAV/MP3), optional model. Speech models are called
+        through env.AI directly; only the chat model is a LangChain model.
+        """
+        from js import Response as JsResponse
+
+        data = await request.json()
+
+        async def run_json(model, payload):
+            result = await self.env.AI.run(model, convert_payload_for_binding(payload))
+            return convert_binding_response_to_rest_format(result, model)["result"]
+
+        async def run_audio(model, payload):
+            # Aura returns a ReadableStream of audio bytes, not JSON.
+            stream = await self.env.AI.run(model, convert_payload_for_binding(payload))
+            return (await JsResponse.new(stream).arrayBuffer()).to_bytes()
+
+        result = await run_voice_turn(
+            audio_base64=data["audio"],
+            llm=ChatCloudflareWorkersAI(
+                model_name=data.get("model", VOICE_MODEL),
+                binding=self.env.AI,
+                temperature=0.0,
+            ),
+            run_json=run_json,
+            run_audio=run_audio,
+        )
+        return Response.json(result)
 
     # MARK: - Vectorize Handlers
 
