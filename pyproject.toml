@@ -23,6 +23,10 @@ notebook = [
     "python-dotenv>=1.0.0",
 ]
 
+# Patched tornado and soupsieve releases need Python 3.11.5 or later.
+[tool.uv.dependency-groups]
+notebook = { requires-python = ">=3.11.5" }
+
 [tool.uv.sources]
 langchain-cloudflare = { path = "libs/langchain-cloudflare", editable = true }
 langgraph-checkpoint-cloudflare-d1 = { path = "libs/langgraph-checkpoint-cloudflare-d1", editable = true }
