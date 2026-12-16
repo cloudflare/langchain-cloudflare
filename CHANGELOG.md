@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Voice agent example**: the Worker example's `/voice` endpoint takes a
   recorded question and returns a spoken answer, using Whisper, PhoneLLM with
   tools, and Aura 2.
+- **AI Gateway custom domains**: `gateway_domain="ai.example.com"`, with a
+  `gateway_token`, sends REST calls from the chat, embeddings, reranker, Clef
+  and Clairic classes through your gateway's own hostname, without an account ID
+  or `ai_gateway`. Dynamic routes and Auto Router work on it too.
 
 #### Changed
 

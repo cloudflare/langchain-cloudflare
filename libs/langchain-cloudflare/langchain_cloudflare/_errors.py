@@ -26,6 +26,11 @@ class TokenErrors(StrEnum):
         "Or pass the 'binding' parameter (env.AI) in a Python Worker."
     )
 
+    GATEWAY_DOMAIN_WITH_BINDING = (
+        "gateway_domain only applies to REST calls. With a Workers AI binding, "
+        "choose the gateway with ai_gateway instead."
+    )
+
     INSUFFICIENT_VECTORIZE_TOKENS = (
         "Not enough API token values provided. "
         "Please provide a global `api_token` or `vectorize_api_token` "

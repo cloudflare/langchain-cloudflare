@@ -68,6 +68,27 @@ For chat dynamic routes (`model="dynamic/<route name>"`), message
 provider does not report a model, `model_name` is `None`. Each message preserves
 its model identity when a batch uses different fallback models.
 
+### AI Gateway custom domains
+
+If your gateway has a
+[custom domain](https://developers.cloudflare.com/ai-gateway/configuration/custom-domains/),
+pass it as `gateway_domain`. The hostname identifies the account and gateway, so
+`account_id` and `ai_gateway` are not needed:
+
+```python
+llm = ChatCloudflareWorkersAI(
+    model="@cf/qwen/qwen3.8-27b",
+    gateway_domain="ai.example.com",
+    gateway_token="<AI Gateway Run token>",
+    api_token="<Workers AI token>",
+)
+```
+
+Embeddings, the reranker, Clef and Clairic take the same options. The two tokens
+must be different, because the gateway removes its own token before calling
+Workers AI. Domains protected by Cloudflare Access are not supported yet. Worker
+bindings, Vectorize and D1 do not use custom domains.
+
 ### Voice agents (PhoneLLM)
 
 [`@cf/daily-co/phonellm-mini-alpha-2`](https://developers.cloudflare.com/workers-ai/models/phonellm-mini-alpha-2/)
