@@ -241,6 +241,21 @@ def ai_gateway():
     return os.environ.get("AI_GATEWAY", None)
 
 
+@pytest.fixture
+def gateway_domain_kwargs(api_token):
+    """Send calls through an AI Gateway custom domain, without an account ID."""
+    domain = os.environ.get("AI_GATEWAY_DOMAIN")
+    gateway_token = os.environ.get("AI_GATEWAY_DOMAIN_TOKEN")
+    if not domain or not gateway_token:
+        pytest.skip("AI_GATEWAY_DOMAIN and AI_GATEWAY_DOMAIN_TOKEN not set")
+    return {
+        "gateway_domain": domain,
+        "gateway_token": gateway_token,
+        "api_token": api_token,
+        "account_id": "",
+    }
+
+
 def create_llm(
     model: str,
     account_id: str,
@@ -1995,10 +2010,6 @@ DYNAMIC_ROUTE_GLM = dynamic_route("AI_GATEWAY_DYNAMIC_ROUTE_GLM")
 DYNAMIC_ROUTE_FALLBACK = dynamic_route("AI_GATEWAY_DYNAMIC_ROUTE_FALLBACK")
 
 
-@pytest.mark.skipif(
-    not os.environ.get("AI_GATEWAY"),
-    reason="AI_GATEWAY env var not set",
-)
 class TestDynamicRoutes:
     """Live coverage for AI Gateway dynamic routes over REST.
 
@@ -2006,8 +2017,10 @@ class TestDynamicRoutes:
     family information and ``get_model_behavior()`` must return defaults.
     Reasoning therefore has to be detected from the response.
 
-    The gateway is required: without the ``cf-aig-gateway-id`` header the
-    endpoint rejects the route with ``7003 Dynamic route not found``.
+    The gateway is required: without the ``cf-aig-gateway-id`` header, or a
+    custom domain that identifies the gateway, the endpoint rejects the route
+    with ``7003 Dynamic route not found``. Every test runs both ways; the two
+    gateways define the same routes.
 
     Over REST, dynamic routes only resolve on the OpenAI-compatible endpoint
     (``/ai/v1/chat/completions``). The Workers AI endpoint builds the model
@@ -2019,16 +2032,21 @@ class TestDynamicRoutes:
     accept either node's answer, since both Qwen and GLM are reasoning models.
     """
 
-    @pytest.fixture
-    def gateway(self):
-        return os.environ["AI_GATEWAY"]
+    @pytest.fixture(params=["gateway_header", "custom_domain"])
+    def gateway(self, request):
+        """Return the arguments that select the gateway."""
+        if request.param == "custom_domain":
+            return request.getfixturevalue("gateway_domain_kwargs")
+        if not os.environ.get("AI_GATEWAY"):
+            pytest.skip("AI_GATEWAY env var not set")
+        return {"ai_gateway": os.environ["AI_GATEWAY"]}
 
     def _llm(self, model, gateway, **kwargs):
         return ChatCloudflareWorkersAI(
             model=model,
-            ai_gateway=gateway,
             temperature=0.0,
             endpoint_format="openai_compatible",
+            **gateway,
             **kwargs,
         )
 
@@ -2202,6 +2220,74 @@ class TestDynamicRoutes:
             f"{type(result.content).__name__}"
         )
         assert reasoning, "No reasoning surfaced through the fallback route"
+
+
+# MARK: - AI Gateway Custom Domain Tests
+
+
+class TestGatewayDomain:
+    """Every REST model class through an AI Gateway custom domain."""
+
+    @pytest.mark.parametrize("endpoint_format", ["workers_ai", "openai_compatible"])
+    async def test_chat(self, gateway_domain_kwargs, endpoint_format):
+        llm = ChatCloudflareWorkersAI(
+            model="@cf/qwen/qwen3.8-27b",
+            endpoint_format=endpoint_format,
+            **gateway_domain_kwargs,
+        )
+        assert get_text_content(llm.invoke("Say hello.").content).strip()
+        result = await llm.ainvoke("Say hello.")
+        assert get_text_content(result.content).strip()
+        chunks = [c.text for c in llm.stream("Count from 1 to 10.") if c.text]
+        assert len(chunks) > 1
+
+    def test_auto_router(self, gateway_domain_kwargs):
+        llm = ChatCloudflareWorkersAI(
+            model="cloudflare/auto",
+            endpoint_format="openai_compatible",
+            aig_allowed_models=AUTO_ROUTER_WORKERS_AI_MODELS,
+            **gateway_domain_kwargs,
+        )
+        result = llm.invoke("Say hello.")
+        assert result.response_metadata["model_name"] in AUTO_ROUTER_WORKERS_AI_MODELS
+
+    def test_chat_tool_calling(self, gateway_domain_kwargs):
+        llm = ChatCloudflareWorkersAI(
+            model="@cf/qwen/qwen3.8-27b", **gateway_domain_kwargs
+        )
+        result = llm.bind_tools([get_weather]).invoke("What's the weather in Paris?")
+        assert [call["name"] for call in result.tool_calls] == ["get_weather"]
+
+    async def test_embeddings(self, gateway_domain_kwargs):
+        embeddings = CloudflareWorkersAIEmbeddings(**gateway_domain_kwargs)
+        assert len(embeddings.embed_query("hello")) == 768
+        assert len(await embeddings.aembed_documents(["a", "b"])) == 2
+
+    async def test_reranker(self, gateway_domain_kwargs):
+        reranker = CloudflareWorkersAIReranker(**gateway_domain_kwargs)
+        request = {
+            "query": "What is the capital of France?",
+            "documents": ["Berlin is in Germany.", "Paris is the capital of France."],
+        }
+        assert reranker.rerank(**request)[0].index == 1
+        assert (await reranker.arerank(**request))[0].index == 1
+
+    async def test_decision(self, gateway_domain_kwargs):
+        model = CloudflareWorkersAIDecisionModel(**gateway_domain_kwargs)
+        request = {
+            "state": "Checkout is down for every customer.",
+            "questions": {"urgent": {"type": "noul", "instructions": "Urgent?"}},
+        }
+        assert model.evaluate(**request)["answers"]["urgent"]["noul"] > 0.5
+        result = await model.aevaluate(**request)
+        assert result["answers"]["urgent"]["noul"] > 0.5
+
+    def test_extraction(self, gateway_domain_kwargs):
+        model = CloudflareWorkersAIExtractionModel(**gateway_domain_kwargs)
+        result = model.extract(
+            state="The invoice total is $5.", fields={"total": {"type": "number"}}
+        )
+        assert result["answers"]["total"]["value"] == 5
 
 
 # MARK: - Reject If Busy Tests

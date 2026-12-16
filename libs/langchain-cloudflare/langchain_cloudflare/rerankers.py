@@ -17,6 +17,7 @@ from langchain_core.utils import from_env, secret_from_env
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SecretStr
 
 from ._errors import TokenErrors
+from ._gateway_domain import GatewayDomain, gateway_domain_headers, workers_ai_url
 from ._options import apply_reject_if_busy
 
 # MARK: - Constants
@@ -108,6 +109,14 @@ class CloudflareWorkersAIReranker(BaseModel):
     ai_gateway: Optional[str] = Field(
         default_factory=from_env("AI_GATEWAY", default=None)
     )
+    gateway_domain: GatewayDomain = None
+    """AI Gateway custom domain (``ai.example.com``) to send REST calls to.
+
+    Replaces ``account_id``, ``ai_gateway`` and ``api_base_url``, because the
+    hostname identifies the account and gateway. Requires ``gateway_token``.
+    """
+    gateway_token: Optional[SecretStr] = None
+    """AI Gateway Run token for ``gateway_domain``. Must differ from ``api_token``."""
     binding: Any = Field(default=None, exclude=True)
     """Workers AI binding (env.AI) for use in Python Workers."""
     reject_if_busy: Optional[bool] = None
@@ -138,17 +147,26 @@ class CloudflareWorkersAIReranker(BaseModel):
 
         # If binding is provided, skip REST API setup
         if self.binding is not None:
+            if self.gateway_domain:
+                raise ValueError(TokenErrors.GATEWAY_DOMAIN_WITH_BINDING)
             self._inference_url = ""
             return
 
         # Validate credentials
-        if not self.account_id:
+        if not self.account_id and not self.gateway_domain:
             raise ValueError(TokenErrors.NO_ACCOUNT_ID_SET)
 
         if not self.api_token or not self.api_token.get_secret_value():
             raise ValueError(TokenErrors.INSUFFICIENT_AI_TOKENS)
 
         self.headers = {"Authorization": f"Bearer {self.api_token.get_secret_value()}"}
+
+        if self.gateway_domain:
+            self.headers.update(
+                gateway_domain_headers(self.api_token, self.gateway_token)
+            )
+            self._inference_url = workers_ai_url(self.gateway_domain, self.model_name)
+            return
 
         # Unified endpoint (see
         # https://blog.cloudflare.com/workers-ai-gateway-unification/):
