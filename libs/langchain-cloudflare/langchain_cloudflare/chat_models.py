@@ -80,6 +80,8 @@ from pydantic import (
 )
 from typing_extensions import Self
 
+from ._errors import TokenErrors
+from ._gateway_domain import GatewayDomain, gateway_domain_headers, workers_ai_url
 from ._options import apply_reject_if_busy
 
 # MARK: - Model Behavior Registry
@@ -492,6 +494,14 @@ class ChatCloudflareWorkersAI(BaseChatModel):
         alias="cloudflare_ai_gateway",
         default_factory=from_env("AI_GATEWAY", default=None),
     )
+    gateway_domain: GatewayDomain = None
+    """AI Gateway custom domain (``ai.example.com``) to send REST calls to.
+
+    Replaces ``account_id``, ``ai_gateway`` and ``base_url``, because the
+    hostname identifies the account and gateway. Requires ``gateway_token``.
+    """
+    gateway_token: Optional[SecretStr] = None
+    """AI Gateway Run token for ``gateway_domain``. Must differ from ``api_token``."""
     aig_allowed_models: Optional[List[str]] = None
     """Explicit Auto Router candidate models on AI Gateway.
 
@@ -625,7 +635,7 @@ class ChatCloudflareWorkersAI(BaseChatModel):
             )
 
         if self.model.lower() == _AUTO_ROUTER_MODEL:
-            if not self.ai_gateway:
+            if not self.ai_gateway and not self.gateway_domain:
                 raise ValueError("Auto Router requires ai_gateway.")
             if not self.aig_allowed_models or any(
                 not model.startswith("@cf/") for model in self.aig_allowed_models
@@ -637,6 +647,8 @@ class ChatCloudflareWorkersAI(BaseChatModel):
 
         # If binding is provided, skip REST API setup
         if self.binding is not None:
+            if self.gateway_domain:
+                raise ValueError(TokenErrors.GATEWAY_DOMAIN_WITH_BINDING)
             if self.endpoint_format != "workers_ai":
                 raise ValueError(
                     "endpoint_format='openai_compatible' is only supported for "
@@ -679,7 +691,7 @@ class ChatCloudflareWorkersAI(BaseChatModel):
                 "pass the 'binding' parameter (env.AI) instead."
             )
 
-        if not self.account_id:
+        if not self.account_id and not self.gateway_domain:
             raise ValueError(
                 "A Cloudflare account ID must be provided either through "
                 "the account_id parameter or "
@@ -704,13 +716,19 @@ class ChatCloudflareWorkersAI(BaseChatModel):
                 "Authorization": f"Bearer {self.api_token.get_secret_value()}",
             }
 
+            if self.gateway_domain:
+                headers.update(
+                    gateway_domain_headers(self.api_token, self.gateway_token)
+                )
+
             # Session affinity for prompt caching
             if self.session_id:
                 headers["x-session-affinity"] = self.session_id
 
             # AI Gateway routing and request handling headers
-            if self.ai_gateway:
+            if self.ai_gateway and not self.gateway_domain:
                 headers["cf-aig-gateway-id"] = self.ai_gateway
+            if self.ai_gateway or self.gateway_domain:
                 if self.aig_allowed_models:
                     headers["cf-aig-allowed-models"] = ",".join(self.aig_allowed_models)
                 if self.model.lower() == _AUTO_ROUTER_MODEL:
@@ -1090,6 +1108,13 @@ class ChatCloudflareWorkersAI(BaseChatModel):
         done via the cf-aig-gateway-id header (see validate_environment), not
         a separate URL, since the Workers AI / AI Gateway unification.
         """
+        if self.gateway_domain:
+            if self.endpoint_format == "workers_ai":
+                return workers_ai_url(self.gateway_domain, self.model)
+            if self.model.startswith("@cf/"):
+                return workers_ai_url(self.gateway_domain, "v1/chat/completions")
+            # Dynamic routes and Auto Router resolve in the gateway itself.
+            return f"https://{self.gateway_domain}/v1/chat/completions"
         if self.endpoint_format == "openai_compatible":
             return f"accounts/{self.account_id}/ai/v1/chat/completions"
         return f"accounts/{self.account_id}/ai/run/{self.model}"
