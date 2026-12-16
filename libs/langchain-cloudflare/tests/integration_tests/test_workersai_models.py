@@ -32,6 +32,7 @@ Usage:
 """
 
 import os
+import time
 import uuid
 from typing import List, Optional
 
@@ -42,6 +43,12 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from examples.workers.src.system_one import extract_announcements
+from examples.workers.src.voice import (
+    SPEECH_TO_TEXT_MODEL,
+    VOICE_MODEL,
+    VOICE_PROMPT,
+    run_voice_turn,
+)
 from langchain_cloudflare import (
     ChatCloudflareWorkersAI,
     CloudflareWorkersAIDecisionModel,
@@ -62,6 +69,11 @@ from tests.press_release_examples import PRESS_RELEASE_EXAMPLES, PRESS_RELEASE_T
 from tests.vision_helpers import (
     create_labeled_test_image_base64,
     create_test_image_base64,
+)
+from tests.voice_helpers import (
+    WEATHER_QUESTION_BASE64,
+    assert_spoken_weather,
+    assert_voice_result,
 )
 
 # Agent imports
@@ -142,8 +154,9 @@ MODELS = [
     "@cf/zai-org/glm-5.3",
     _model_param("@cf/openai/gpt-oss-120b"),
     _model_param("@cf/openai/gpt-oss-20b"),
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "@cf/thinkingmachines/inkling-2-small",
+    "@cf/daily-co/phonellm-mini-alpha-2",
     _model_param("@cf/google/gemma-4-26b-a4b-it"),
 ]
 
@@ -160,7 +173,7 @@ JSON_SCHEMA_MODELS = [
 # deepseek-v4.1-flash accepts images.
 VISION_MODELS = [
     "@cf/qwen/qwen3.8-27b",
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "@cf/thinkingmachines/inkling-2-small",
     _model_param("@cf/google/gemma-4-26b-a4b-it"),
 ]
@@ -1090,7 +1103,7 @@ class TestReasoningContent:
         _model_param("@cf/openai/gpt-oss-120b"),
         _model_param("@cf/openai/gpt-oss-20b"),
         _model_param("@cf/google/gemma-4-26b-a4b-it"),
-        "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+        "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
         "@cf/thinkingmachines/inkling-2-small",
     ]
 
@@ -1220,6 +1233,64 @@ class TestReasoningContent:
         assert isinstance(result.content, str), (
             "Mistral should return plain string content, not content blocks"
         )
+
+
+# MARK: - Voice Agent Tests
+
+
+class TestVoiceAgent:
+    """PhoneLLM as the text model of a voice agent, over REST."""
+
+    def test_streaming(self, account_id, api_token, ai_gateway):
+        """Voice agents speak while the reply streams, so it must not buffer."""
+        if not account_id or not api_token:
+            pytest.skip("Missing CF_ACCOUNT_ID or CF_AI_API_TOKEN")
+        llm = create_llm(VOICE_MODEL, account_id, api_token, ai_gateway)
+        start = time.perf_counter()
+        first_text = None
+        chunks = []
+        for chunk in llm.stream(
+            [("system", VOICE_PROMPT), ("human", "Why is the sky blue?")]
+        ):
+            if chunk.text:
+                first_text = first_text or time.perf_counter() - start
+                chunks.append(chunk.text)
+        print(f"\n[{VOICE_MODEL}] first text {first_text:.2f}s: {''.join(chunks)}")
+        assert len(chunks) > 1
+        assert "think>" not in "".join(chunks)
+
+    async def test_voice_turn(self, account_id, api_token, ai_gateway):
+        """Recorded question in, spoken answer out, checked by transcribing it."""
+        if not account_id or not api_token:
+            pytest.skip("Missing CF_ACCOUNT_ID or CF_AI_API_TOKEN")
+        async with httpx.AsyncClient(
+            base_url=f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/",
+            headers={"Authorization": f"Bearer {api_token}"},
+            timeout=60,
+        ) as client:
+
+            async def run_audio(model, payload):
+                response = await client.post(model, json=payload)
+                response.raise_for_status()
+                return response.content
+
+            async def run_json(model, payload):
+                response = await client.post(model, json=payload)
+                response.raise_for_status()
+                return response.json()["result"]
+
+            result = await run_voice_turn(
+                audio_base64=WEATHER_QUESTION_BASE64,
+                llm=create_llm(VOICE_MODEL, account_id, api_token, ai_gateway),
+                run_json=run_json,
+                run_audio=run_audio,
+            )
+            assert_voice_result(result)
+            heard = await run_json(
+                SPEECH_TO_TEXT_MODEL, {"audio": result["audio_base64"]}
+            )
+        print(f"\n[{VOICE_MODEL}] {result['seconds']} spoken: {heard['text']}")
+        assert_spoken_weather(heard["text"])
 
 
 # MARK: - Multi-Modal Tests
@@ -1799,7 +1870,7 @@ class TestAIGatewayHeaders:
 
 AUTO_ROUTER_WORKERS_AI_MODELS = [
     "@cf/qwen/qwen3.8-27b",
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 ]
 
 

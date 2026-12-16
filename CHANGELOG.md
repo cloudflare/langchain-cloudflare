@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## langchain-cloudflare
 
+### [0.4.5] - 2026-12-15
+
+#### Added
+
+- **`@cf/cloudflare/clef-2`**: `CloudflareWorkersAIDecisionModel` supports Clef 2
+  through synchronous REST, asynchronous REST, and Python Worker bindings. It
+  accepts text, JSON and up to 32 images; audio and video still need Clef Omni.
+- **`@cf/deepseek-ai/deepseek-v4.1-flash-1214`**: DeepSeek V4.1 Flash with
+  reasoning content, tool calling, structured output and vision. Uses the
+  existing DeepSeek model behavior.
+- **`@cf/daily-co/phonellm-mini-alpha-2`**: PhoneLLM, a text chat model tuned for
+  voice agents, with tool calling and structured output. Its nested tool
+  arguments do not follow their schema, so `with_structured_output` uses JSON
+  mode, and a request that forces one tool (such as `create_agent` structured
+  output) is sent as an enforced JSON schema and returned as that tool call.
+- **Voice agent example**: the Worker example's `/voice` endpoint takes a
+  recorded question and returns a spoken answer, using Whisper, PhoneLLM with
+  tools, and Aura 2.
+
+#### Changed
+
+- **`@cf/deepseek-ai/deepseek-v4.1-flash-1017`**: replaced by
+  `deepseek-v4.1-flash-1214` in the test matrix, Worker example and Auto Router
+  notebook. Workers AI plans to retire it on 2026-12-28.
+
 ### [0.4.4] - 2026-11-15
 
 #### Added

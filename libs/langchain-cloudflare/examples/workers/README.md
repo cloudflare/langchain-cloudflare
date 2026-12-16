@@ -12,6 +12,7 @@ This example demonstrates how to use `langchain-cloudflare` with Cloudflare Pyth
 - Vectorize operations (insert, search, delete)
 - AI Search retrieval
 - D1 database operations
+- Voice agent turn around PhoneLLM: speech in, speech out
 
 ## Prerequisites
 
@@ -62,6 +63,7 @@ uv run pywrangler dev
 | `/multi-turn` | POST | Multi-turn conversation |
 | `/agent-structured` | POST | Agent with structured output |
 | `/agent-tools` | POST | Agent with tools |
+| `/voice` | POST | Spoken question in (base64 audio), spoken answer out (base64 MP3) |
 | `/vectorize-insert` | POST | Insert into Vectorize |
 | `/vectorize-search` | POST | Search Vectorize |
 | `/vectorize-delete` | POST | Delete from Vectorize |
@@ -90,6 +92,14 @@ curl -X POST http://localhost:8787/structured \
 curl -X POST http://localhost:8787/tools \
   -H "Content-Type: application/json" \
   -d '{"message": "What is the weather in San Francisco?"}'
+
+# Voice agent turn (macOS: record a question, play the answer)
+say -o question.wav --data-format=LEI16@16000 "What's the weather in San Francisco?"
+printf '{"audio":"%s"}' "$(base64 -i question.wav)" |
+  curl -s -X POST http://localhost:8787/voice \
+    -H "Content-Type: application/json" -d @- > reply.json
+jq 'del(.audio_base64)' reply.json
+jq -r .audio_base64 reply.json | base64 -d > reply.mp3 && afplay reply.mp3
 
 # AI Search
 curl -X POST http://localhost:8787/ai-search \

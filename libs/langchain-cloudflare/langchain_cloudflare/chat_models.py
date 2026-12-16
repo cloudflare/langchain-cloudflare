@@ -156,6 +156,16 @@ class ModelBehavior(BaseModel):
         ),
     )
 
+    forced_tool_as_json_schema: bool = Field(
+        default=False,
+        description=(
+            "When True, a request that forces one tool is sent with that tool's "
+            "parameters as an enforced response_format json_schema, and the JSON "
+            "reply is returned as the tool call. Use for models whose forced "
+            "tool arguments do not follow nested schemas."
+        ),
+    )
+
 
 def _transform_response_format_to_guided_json(
     params: Dict[str, Any],
@@ -275,6 +285,14 @@ MODEL_BEHAVIORS: Dict[str, ModelBehavior] = {
         use_json_object_for_structured_output=True,
     ),
     "nemotron": _REASONING_BEHAVIOR,
+    # PhoneLLM calls flat tools reliably but gets nested tool arguments wrong,
+    # repeatably at temperature 0 and even when the tool is forced, so
+    # create_agent's structured output never validates. Enforcing the same
+    # schema through response_format was correct 12/12 live.
+    "phonellm": ModelBehavior(
+        use_json_object_for_structured_output=True,
+        forced_tool_as_json_schema=True,
+    ),
     "qwen": _REASONING_BEHAVIOR,
 }
 
@@ -777,16 +795,20 @@ class ChatCloudflareWorkersAI(BaseChatModel):
         return ls_params
 
     # MARK: - Forced Tool Choice Emulation
-    def _stripped_forced_tool(self, params: Dict[str, Any]) -> Optional[str]:
-        """Return the tool a forced ``tool_choice`` names when it will be stripped.
+    def _forced_text_tool(self, params: Dict[str, Any]) -> Optional[str]:
+        """Return the forced tool when the reply will carry its arguments as text.
 
-        Models with ``tool_choice`` in ``unsupported_params`` cannot be forced
-        to call a tool, so they sometimes answer a forced request (for example
-        create_agent's structured-output tool) with the arguments as JSON text.
+        This covers models with ``forced_tool_as_json_schema``, and models whose
+        ``tool_choice`` is stripped. The latter cannot be forced to call a tool,
+        so they sometimes answer a forced request (for example create_agent's
+        structured-output tool) with the arguments as JSON text.
         Only a choice that names one tool, or ``"required"`` with exactly one
         tool bound, identifies which tool that text belongs to.
         """
-        if "tool_choice" not in self._model_behavior.unsupported_params:
+        if (
+            "tool_choice" not in self._model_behavior.unsupported_params
+            and not self._model_behavior.forced_tool_as_json_schema
+        ):
             return None
         tool_choice = params.get("tool_choice")
         names = [
@@ -800,6 +822,32 @@ class ChatCloudflareWorkersAI(BaseChatModel):
         if tool_choice == "required" and len(names) == 1:
             return names[0]
         return None
+
+    def _constrain_forced_tool(
+        self, params: Dict[str, Any], tool_name: Optional[str]
+    ) -> Dict[str, Any]:
+        """Enforce the forced tool's parameters as the reply's JSON schema.
+
+        The tool stays in the request, with ``tool_choice="none"``, because its
+        descriptions tell the model what to put in each field. A
+        ``response_format`` set by the caller is left alone.
+        """
+        if (
+            not tool_name
+            or not self._model_behavior.forced_tool_as_json_schema
+            or "response_format" in params
+        ):
+            return params
+        schema = next(
+            tool["function"].get("parameters", {})
+            for tool in params["tools"]
+            if tool.get("function", {}).get("name") == tool_name
+        )
+        return {
+            **params,
+            "tool_choice": "none",
+            "response_format": {"type": "json_schema", "json_schema": schema},
+        }
 
     @staticmethod
     def _apply_forced_tool_call(result: ChatResult, tool_name: Optional[str]) -> None:
@@ -1190,10 +1238,11 @@ class ChatCloudflareWorkersAI(BaseChatModel):
             **params,
             **kwargs,
         }
-        forced_tool = self._stripped_forced_tool(params)
+        forced_tool = self._forced_text_tool(params)
 
         # Translate parameters for model-specific differences
         params = self._translate_params_for_model(params)
+        params = self._constrain_forced_tool(params, forced_tool)
 
         # Create the request payload
         payload = self._create_request_payload(message_dicts, params)
@@ -1241,8 +1290,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
             **params,
             **kwargs,
         }
-        forced_tool = self._stripped_forced_tool(params)
+        forced_tool = self._forced_text_tool(params)
         params = self._translate_params_for_model(params)
+        params = self._constrain_forced_tool(params, forced_tool)
 
         # Create the request payload
         payload = self._create_request_payload(message_dicts, params)

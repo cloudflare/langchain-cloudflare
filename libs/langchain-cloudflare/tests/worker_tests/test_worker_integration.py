@@ -38,6 +38,7 @@ from tests.native_structured_helpers import (
     assert_native_structured_result,
 )
 from tests.press_release_examples import PRESS_RELEASE_EXAMPLES, PRESS_RELEASE_TEXTS
+from tests.voice_helpers import WEATHER_QUESTION_BASE64, assert_voice_result
 
 
 # MARK: - Native Pydantic Structured Output
@@ -229,8 +230,9 @@ MODELS = [
     "@cf/zai-org/glm-5.3",
     _model_param("@cf/openai/gpt-oss-120b"),
     _model_param("@cf/openai/gpt-oss-20b"),
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "@cf/thinkingmachines/inkling-2-small",
+    "@cf/daily-co/phonellm-mini-alpha-2",
     _model_param("@cf/google/gemma-4-26b-a4b-it"),
 ]
 
@@ -247,7 +249,7 @@ JSON_SCHEMA_MODELS = [
 # deepseek-v4.1-flash accepts images.
 VISION_MODELS = [
     "@cf/qwen/qwen3.8-27b",
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "@cf/thinkingmachines/inkling-2-small",
     _model_param("@cf/google/gemma-4-26b-a4b-it"),
 ]
@@ -1350,7 +1352,7 @@ class TestWorkerReasoningContent:
         "@cf/zai-org/glm-5.3",
         _model_param("@cf/openai/gpt-oss-120b"),
         _model_param("@cf/openai/gpt-oss-20b"),
-        "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+        "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
         "@cf/thinkingmachines/inkling-2-small",
         _model_param("@cf/google/gemma-4-26b-a4b-it"),
     ]
@@ -1420,6 +1422,23 @@ class TestWorkerReasoningContent:
         elif data["has_tool_calls"]:
             # Tool call without reasoning - acceptable
             pass
+
+
+# MARK: - Voice Agent Tests
+
+
+class TestWorkerVoiceAgent:
+    """Speech in, speech out around PhoneLLM, all through the AI binding."""
+
+    def test_voice_turn(self, dev_server):
+        """POST /voice should answer a recorded question with tools and audio."""
+        response = requests.post(
+            f"http://localhost:{dev_server}/voice",
+            json={"audio": WEATHER_QUESTION_BASE64},
+            timeout=90,
+        )
+        assert response.status_code == 200, response.text
+        assert_voice_result(response.json())
 
 
 # MARK: - Multi-Modal Tests
@@ -1680,7 +1699,7 @@ AI_GATEWAY = os.environ.get("AI_GATEWAY")
 
 AUTO_ROUTER_WORKERS_AI_MODELS = [
     "@cf/qwen/qwen3.8-27b",
-    "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
 ]
 
 
