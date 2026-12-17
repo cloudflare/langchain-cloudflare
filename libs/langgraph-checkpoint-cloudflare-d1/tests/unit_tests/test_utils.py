@@ -9,24 +9,24 @@ def test_metadata_predicate_bool_true_encodes_as_one() -> None:
     # `True`/`False` passed through as the SQL parameter would not match
     # SQLite's json_extract(), which returns integer 1/0 for JSON booleans.
     predicates, values = _metadata_predicate({"completed": True})
-    assert values == [1]
-    assert predicates == ["json_extract(CAST(metadata AS TEXT), '$.completed') = ?"]
+    assert values == ["$.completed", 1]
+    assert predicates == ["json_extract(CAST(metadata AS TEXT), ?) = ?"]
 
 
 def test_metadata_predicate_bool_false_encodes_as_zero() -> None:
     predicates, values = _metadata_predicate({"completed": False})
-    assert values == [0]
+    assert values == ["$.completed", 0]
 
 
 def test_metadata_predicate_int_still_passes_through() -> None:
     predicates, values = _metadata_predicate({"step": 3})
-    assert values == [3]
+    assert values == ["$.step", 3]
 
 
 def test_search_where_applies_metadata_filter() -> None:
     where, params = search_where(None, {"source": "loop"})
     assert "json_extract" in where
-    assert params == ["loop"]
+    assert params == ["$.source", "loop"]
 
 
 def test_search_where_applies_before() -> None:

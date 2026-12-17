@@ -39,7 +39,12 @@ from tenacity import (
 
 from .aio import AsyncCloudflareD1Saver
 from .models import D1Response
-from .utils import _metadata_predicate, decode_metadata_blob, search_where
+from .utils import (
+    _metadata_predicate,
+    decode_metadata_blob,
+    limit_clause,
+    search_where,
+)
 from .worker import WorkerCloudflareD1Saver
 
 logger = logging.getLogger(__name__)
@@ -476,11 +481,12 @@ class CloudflareD1Saver(BaseCheckpointSaver[str]):
             self.setup()
 
             where, params = search_where(config, filter, before)
-            limit_clause = f"LIMIT {limit}" if limit else ""
+            limit_sql, limit_params = limit_clause(limit)
+            params = [*params, *limit_params]
 
             query = (
                 f"SELECT * FROM checkpoints {where} "
-                f"ORDER BY checkpoint_id DESC {limit_clause}"
+                f"ORDER BY checkpoint_id DESC {limit_sql}"
             )
 
             response = self._execute_query(query, params)

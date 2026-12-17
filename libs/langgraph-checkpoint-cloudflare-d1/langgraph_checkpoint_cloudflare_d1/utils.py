@@ -1,9 +1,41 @@
 import base64
 import json
+import re
 from typing import Any, Dict, Optional, Sequence, Tuple
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import get_checkpoint_id
+
+# Metadata filter keys become a JSON path (`$.<key>`). Restrict them to plain
+# identifier segments separated by dots so a key can never carry quoting,
+# brackets, wildcards or SQL syntax -- even though the path itself is bound
+# as a parameter below, this keeps the accepted surface explicit.
+_METADATA_KEY_RE = re.compile(r"^[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)*$")
+
+
+def _validate_metadata_key(key: Any) -> str:
+    if not isinstance(key, str) or not _METADATA_KEY_RE.fullmatch(key):
+        raise ValueError(
+            f"Invalid metadata filter key: {key!r}. Keys may contain only "
+            "letters, digits, '_' and '-', with '.' separating nested fields."
+        )
+    return key
+
+
+def limit_clause(limit: Any) -> Tuple[str, Sequence[Any]]:
+    """Return a parameterized `LIMIT` clause and its bound value.
+
+    `None` and `0` mean "no limit" (matching the previous `if limit:`
+    behaviour). Anything other than a non-negative `int` is rejected so a
+    caller-supplied value can never reach the SQL text.
+    """
+    if limit is None:
+        return ("", [])
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+        raise ValueError(f"limit must be a non-negative integer, got {limit!r}")
+    if limit == 0:
+        return ("", [])
+    return ("LIMIT ?", [limit])
 
 
 def decode_metadata_blob(
@@ -102,10 +134,12 @@ def _metadata_predicate(
 
     # process metadata query
     for query_key, query_value in metadata_filter.items():
+        key = _validate_metadata_key(query_key)
         operator, param_value = _where_value(query_value)
-        predicates.append(
-            f"json_extract(CAST(metadata AS TEXT), '$.{query_key}') {operator}"
-        )
+        # The JSON path is bound as a parameter rather than interpolated, so
+        # the filter key can never alter the SQL statement (VULN-187072).
+        predicates.append(f"json_extract(CAST(metadata AS TEXT), ?) {operator}")
+        param_values.append(f"$.{key}")
         param_values.append(param_value)
 
     return (predicates, param_values)
