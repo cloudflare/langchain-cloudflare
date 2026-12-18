@@ -29,7 +29,7 @@ from tenacity import (
 )
 
 from .models import D1Response
-from .utils import decode_metadata_blob, search_where
+from .utils import decode_metadata_blob, limit_clause, search_where
 
 logger = logging.getLogger(__name__)
 
@@ -645,8 +645,10 @@ class AsyncCloudflareD1Saver(BaseCheckpointSaver[str]):
         {where}
         ORDER BY checkpoint_id DESC"""
 
-        if limit:
-            query += f" LIMIT {limit}"
+        limit_sql, limit_params = limit_clause(limit)
+        if limit_sql:
+            query += f" {limit_sql}"
+            params = [*params, *limit_params]
 
         result = await self._execute_query(query, params)
 
