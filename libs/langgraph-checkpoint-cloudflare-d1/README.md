@@ -202,6 +202,11 @@ result = graph.invoke(3, config)
 
 ## Release Notes
 
+v0.1.7
+
+- Bound metadata filter keys and `limit` as SQL parameters in `list()`/`alist()` (security fix)
+- Checkpoints are decoded with their own stored type, not a pending write's
+
 v0.1.6
 
 - Added `WorkerCloudflareD1Saver` for use inside Cloudflare Python Workers via the D1 binding (`worker` extra)

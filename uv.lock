@@ -1229,7 +1229,7 @@ wheels = [
 
 [[package]]
 name = "langgraph-checkpoint-cloudflare-d1"
-version = "0.1.6"
+version = "0.1.7"
 source = { editable = "libs/langgraph-checkpoint-cloudflare-d1" }
 dependencies = [
     { name = "httpx" },

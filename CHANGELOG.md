@@ -580,6 +580,14 @@ Originally proposed as a REST-only integration in [PR #41](https://github.com/cl
 
 ## langgraph-checkpoint-cloudflare-d1
 
+### [0.1.7]
+
+#### Security
+- **SQL injection in `list()`/`alist()` filters**: metadata filter keys were written into the `json_extract()` path and `limit` into the `LIMIT` clause of the SQL text, so a crafted filter key could escape the `thread_id`/`checkpoint_ns` scope and return checkpoints from other threads in the same D1 database. All three savers now bind both as parameters, reject filter keys other than letters, digits, `_`, `-` and `.`, and require `limit` to be a non-negative `int`. Contributed by [@deepakm-afk](https://github.com/deepakm-afk).
+
+#### Fixed
+- **Checkpoints came back as `None`**: `get_tuple()`, `aget_tuple()` and `alist()` decoded each checkpoint with the type of its last pending write instead of its own stored type, so a checkpoint whose last write was a `None` branch trigger (such as a run's input checkpoint) was returned as `None`.
+
 ### [0.1.6]
 
 #### Added

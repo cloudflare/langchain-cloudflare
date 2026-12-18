@@ -18,6 +18,8 @@ All endpoints accept an optional "model" parameter in the request body to specif
 which Workers AI model to use. Defaults to Qwen if not specified.
 """
 
+import re
+
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from models import (
     Data,
@@ -71,6 +73,27 @@ EMBEDDING_MODEL = "@cf/baai/bge-base-en-v1.5"
 
 # Reranker model
 RERANKER_MODEL = "@cf/baai/bge-reranker-base"
+
+
+# MARK: - D1 Table Names
+
+# D1 handlers put the table name into SQL text, since identifiers cannot be
+# bound as parameters. Accept only plain SQL identifiers so a request can never
+# change the statement.
+_D1_TABLE_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def _d1_table_name_error(table_name):
+    """Return a 400 response if table_name is not a plain identifier."""
+    if isinstance(table_name, str) and _D1_TABLE_NAME_RE.fullmatch(table_name):
+        return None
+    return Response.json(
+        {
+            "error": "table_name must start with a letter or underscore and "
+            "contain only letters, digits and underscores (max 64)",
+        },
+        status=400,
+    )
 
 
 # MARK: - Agent Import
@@ -1618,6 +1641,8 @@ Return JSON with an "announcements" array. Each announcement should have:
 
         data = await request.json()
         table_name = data.get("table_name", "test_table")
+        if error := _d1_table_name_error(table_name):
+            return error
 
         from sqlalchemy_cloudflare_d1 import WorkerConnection
 
@@ -1656,6 +1681,8 @@ Return JSON with an "announcements" array. Each announcement should have:
 
         data = await request.json()
         table_name = data.get("table_name", "test_table")
+        if error := _d1_table_name_error(table_name):
+            return error
         records = data.get("records", [])
 
         if not records:
@@ -1706,6 +1733,8 @@ Return JSON with an "announcements" array. Each announcement should have:
 
         data = await request.json()
         table_name = data.get("table_name", "test_table")
+        if error := _d1_table_name_error(table_name):
+            return error
         ids = data.get("ids", [])
 
         from sqlalchemy_cloudflare_d1 import WorkerConnection
@@ -1762,6 +1791,8 @@ Return JSON with an "announcements" array. Each announcement should have:
 
         data = await request.json()
         table_name = data.get("table_name", "test_table")
+        if error := _d1_table_name_error(table_name):
+            return error
 
         from sqlalchemy_cloudflare_d1 import WorkerConnection
 

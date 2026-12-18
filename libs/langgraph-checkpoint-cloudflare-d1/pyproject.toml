@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langgraph-checkpoint-cloudflare-d1"
-version = "0.1.6"
+version = "0.1.7"
 description = "LangGraph Checkpoint implementation for Cloudflare D1"
 readme = "README.md"
 license = "MIT"
