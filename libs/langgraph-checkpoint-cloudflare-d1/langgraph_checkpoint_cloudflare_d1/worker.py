@@ -387,7 +387,8 @@ class WorkerCloudflareD1Saver(BaseCheckpointSaver[str]):
             write_type = write_row.get("type")
             value = write_row.get("value")
 
-            if not value:
+            # Skip SQL NULLs only: None and b'' serialize to empty data
+            if value is None:
                 continue
 
             if isinstance(value, str):
@@ -513,7 +514,8 @@ class WorkerCloudflareD1Saver(BaseCheckpointSaver[str]):
                 write_type = write_row.get("type")
                 value = write_row.get("value")
 
-                if not value:
+                # Skip SQL NULLs only: None and b'' serialize to empty data
+                if value is None:
                     continue
 
                 if isinstance(value, str):
