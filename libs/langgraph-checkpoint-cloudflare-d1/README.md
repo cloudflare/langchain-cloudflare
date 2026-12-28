@@ -202,6 +202,10 @@ result = graph.invoke(3, config)
 
 ## Release Notes
 
+v0.1.8
+
+- Pending writes of `None` and `b""` are kept, so resuming a failed run no longer reruns a finished node that wrote nothing
+
 v0.1.7
 
 - Bound metadata filter keys and `limit` as SQL parameters in `list()`/`alist()` (security fix)
