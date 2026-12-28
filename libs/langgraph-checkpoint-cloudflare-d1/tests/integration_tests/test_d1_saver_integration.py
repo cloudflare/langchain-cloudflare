@@ -169,6 +169,7 @@ class TestCloudflareD1Saver:
             tup = saver.get_tuple(new_config)
             assert tup is not None
             assert tup.checkpoint == checkpoint
+            assert tup.pending_writes == [("task-1", *w) for w in INPUT_STEP_WRITES]
 
             listed = list(saver.list({"configurable": {"thread_id": thread_id}}))
             assert [t.checkpoint for t in listed] == [checkpoint]
@@ -310,6 +311,7 @@ class TestAsyncCloudflareD1Saver:
             tup = await saver.aget_tuple(new_config)
             assert tup is not None
             assert tup.checkpoint == checkpoint
+            assert tup.pending_writes == [("task-1", *w) for w in INPUT_STEP_WRITES]
 
             listed = [
                 t async for t in saver.alist({"configurable": {"thread_id": thread_id}})
