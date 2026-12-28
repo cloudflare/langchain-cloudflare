@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
+  - package-ecosystem: uv
+    directories:
+      - /
+      - /libs/langchain-cloudflare
+      - /libs/langgraph-checkpoint-cloudflare-d1
+      - /libs/langmem-cloudflare-vectorize
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      uv:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directories:
+      - /libs/langchain-cloudflare/examples/workers
+      - /libs/langgraph-checkpoint-cloudflare-d1/examples/workers
+      - /libs/langmem-cloudflare-vectorize/examples/workers
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ['*']
