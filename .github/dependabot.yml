@@ -22,6 +22,12 @@ updates:
     groups:
       uv:
         patterns: ['*']
+    ignore:
+      # langchain-cloudflare caps these (mypy<2.0.0, syrupy<5.5.0).
+      - dependency-name: mypy
+        update-types: ['version-update:semver-major']
+      - dependency-name: syrupy
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
   - package-ecosystem: npm
     directories:
       - /libs/langchain-cloudflare/examples/workers
