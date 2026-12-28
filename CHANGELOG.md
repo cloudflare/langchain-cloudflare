@@ -580,6 +580,11 @@ Originally proposed as a REST-only integration in [PR #41](https://github.com/cl
 
 ## langgraph-checkpoint-cloudflare-d1
 
+### [0.1.8] - 2026-12-28
+
+#### Fixed
+- **Finished nodes ran again on resume**: all three savers dropped pending writes whose serialized value is empty (`None` and `b""`) when reading them back, including the marker LangGraph saves for a finished node that wrote nothing. Resuming a run after another node in the same step failed then ran that node, and its side effects, a second time. Rows already stored are read correctly too. Contributed by [@manaspros](https://github.com/manaspros).
+
 ### [0.1.7]
 
 #### Security
