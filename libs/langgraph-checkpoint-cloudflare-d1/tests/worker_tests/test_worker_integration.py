@@ -202,6 +202,10 @@ class _WorkerCheckpointerCrudBase:
             )
             assert get_res.status_code == 200, get_res.text
             assert get_res.json()["checkpoint_id"] == checkpoint_id
+            assert get_res.json()["pending_writes"] == [
+                ["task-1", "n", 1],
+                ["task-1", "branch:to:add_one", None],
+            ]
 
             list_res = self._post(port, "/checkpointer-list", {"thread_id": thread_id})
             assert list_res.status_code == 200, list_res.text

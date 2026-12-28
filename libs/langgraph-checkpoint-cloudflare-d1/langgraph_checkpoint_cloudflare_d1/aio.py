@@ -545,12 +545,12 @@ class AsyncCloudflareD1Saver(BaseCheckpointSaver[str]):
                 write_type = write_row.get("type")
                 value = write_row.get("value")
 
-                # Skip NULL/None values
-                if not value:
+                # Skip SQL NULLs only: None and b'' serialize to empty data
+                if value is None:
                     continue
 
                 # Decode value if it's a string (base64-encoded)
-                if value and isinstance(value, str):
+                if isinstance(value, str):
                     try:
                         value = base64.b64decode(value)
                     except Exception:
@@ -687,12 +687,12 @@ class AsyncCloudflareD1Saver(BaseCheckpointSaver[str]):
                     write_type = write_row.get("type")
                     value = write_row.get("value")
 
-                    # Skip NULL/None values
-                    if not value:
+                    # Skip SQL NULLs only: None and b'' serialize to empty data
+                    if value is None:
                         continue
 
                     # Decode value if it's a string (base64-encoded)
-                    if value and isinstance(value, str):
+                    if isinstance(value, str):
                         try:
                             value = base64.b64decode(value)
                         except Exception:
