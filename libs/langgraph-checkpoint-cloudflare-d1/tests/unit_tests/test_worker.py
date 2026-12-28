@@ -10,8 +10,11 @@ The fake binding mimics the async `prepare(sql).bind(*params).all()` /
 calls against the real D1 binding.
 """
 
+import json
 import sqlite3
+import sys
 import uuid
+from types import SimpleNamespace
 from typing import Any, Optional, Sequence
 
 import pytest
@@ -20,6 +23,10 @@ from langgraph.checkpoint.base import empty_checkpoint
 from langgraph_checkpoint_cloudflare_d1 import WorkerCloudflareD1Saver
 
 # MARK: - Fake D1 Binding
+
+# Newer sqlalchemy-cloudflare-d1 versions build the options for raw() with the `js`
+# module, which only exists in Pyodide.
+sys.modules.setdefault("js", SimpleNamespace(JSON=SimpleNamespace(parse=json.loads)))  # type: ignore[arg-type]
 
 
 class _FakeD1Statement:
@@ -47,7 +54,8 @@ class _FakeD1Statement:
     async def raw(self, opts: Optional[dict] = None) -> list:
         cursor = self._conn.execute(self._sql, self._params)
         columns = [d[0] for d in cursor.description] if cursor.description else []
-        return [columns] if (opts or {}).get("columnNames") else []
+        rows = [list(row) for row in cursor.fetchall()]
+        return [columns, *rows] if (opts or {}).get("columnNames") else rows
 
 
 class FakeD1Binding:
