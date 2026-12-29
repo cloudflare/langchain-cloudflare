@@ -14,7 +14,6 @@ updates:
       - /
       - /libs/langchain-cloudflare
       - /libs/langgraph-checkpoint-cloudflare-d1
-      - /libs/langmem-cloudflare-vectorize
     schedule:
       interval: weekly
     cooldown:
@@ -32,7 +31,6 @@ updates:
     directories:
       - /libs/langchain-cloudflare/examples/workers
       - /libs/langgraph-checkpoint-cloudflare-d1/examples/workers
-      - /libs/langmem-cloudflare-vectorize/examples/workers
     schedule:
       interval: weekly
     cooldown:

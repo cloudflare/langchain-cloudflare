@@ -623,6 +623,10 @@ Originally proposed as a REST-only integration in [PR #41](https://github.com/cl
 
 ## langmem-cloudflare-vectorize
 
+**Removed from this repository on 2026-12-28.** The package is no longer
+maintained here. 0.1.0 was the last version published to PyPI; the 0.1.1 and
+0.1.2 changes below were never published.
+
 ### [0.1.2]
 
 #### Added
