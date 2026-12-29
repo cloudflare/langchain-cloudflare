@@ -1,10 +1,10 @@
 import json
+import os
 import sys
 
 LIB_DIRS = [
     "libs/langchain-cloudflare",
     "libs/langgraph-checkpoint-cloudflare-d1",
-    "libs/langmem-cloudflare-vectorize",
 ]
 
 if __name__ == "__main__":
@@ -30,7 +30,8 @@ if __name__ == "__main__":
                 if file.startswith(dir_):
                     dirs_to_run["test"].add(dir_)
                     dirs_to_run["lint"].add(dir_)
-        elif file.startswith("libs/"):
+        elif file.startswith("libs/") and os.path.exists(file):
+            # deleted files are skipped, so a library can be removed
             raise ValueError(
                 f"Unknown lib: {file}. check_diff.py likely needs "
                 "an update for this new library!"

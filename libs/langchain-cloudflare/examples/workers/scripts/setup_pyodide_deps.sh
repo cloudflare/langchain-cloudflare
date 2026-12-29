@@ -147,8 +147,8 @@ build_stub "ormsgpack"
 # otherwise abort Worker startup now that the line above removed the real
 # (unusable, Rust-compiled) package. websockets is removed for the same reason
 # (C accelerator, no Pyodide wheel) and stubbed so langgraph_sdk's transport
-# module still imports. Both stubs are shared verbatim with the langmem and
-# D1 checkpointer Worker examples -- keep them in sync.
+# module still imports. Both stubs are shared verbatim with the D1 checkpointer
+# Worker example -- keep them in sync.
 build_stub "uuid_utils"
 build_stub "websockets"
 

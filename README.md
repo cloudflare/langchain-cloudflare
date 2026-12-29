@@ -7,7 +7,6 @@ It contains the following packages.
 
 - `langchain-cloudflare` ([PyPI](https://pypi.org/project/langchain-cloudflare/))
 - `langgraph-checkpoint-cloudflare-d1` ([PyPI](https://pypi.org/project/langgraph-checkpoint-cloudflare-d1/))
-- `langmem-cloudflare-vectorize` ([PyPI](https://pypi.org/project/langmem-cloudflare-vectorize/))
 
 ## Features
 
@@ -28,8 +27,6 @@ It contains the following packages.
 - Checkpointing (BaseCheckpointSaver)
     - CloudflareD1Saver
     - AsyncCloudflareD1Saver
-- MemoryStore (BaseStore)
-    - CloudflareVectorizeBaseStore
 
 ## Installation
 
@@ -45,16 +42,9 @@ You can install the `langgraph-checkpoint-cloudflare-d1` package from PyPI as we
 pip install langgraph-checkpoint-cloudflare-d1
 ```
 
-And to install the `langmem-cloudflare-vectorize` package from PyPI:
-
-```bash
-pip install langmem-cloudflare-vectorize
-```
-
 ## Usage
 
-See [langchain-cloudflare usage](libs/langchain-cloudflare/README.md#usage) , [langgraph-checkpoint-cloudflare-d1 usage](libs/langgraph-checkpoint-cloudflare-d1/README.md#usage).
-and [langmem-cloudflare-vectorize usage](libs/langmem-cloudflare-vectorize/README.md#usage)
+See [langchain-cloudflare usage](libs/langchain-cloudflare/README.md#usage) and [langgraph-checkpoint-cloudflare-d1 usage](libs/langgraph-checkpoint-cloudflare-d1/README.md#usage).
 
 ## Example notebooks
 
