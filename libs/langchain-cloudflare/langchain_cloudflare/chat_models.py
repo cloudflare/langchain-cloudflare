@@ -19,6 +19,7 @@ from typing import (
     Mapping,
     Optional,
     Sequence,
+    Set,
     Tuple,
     Type,
     Union,
@@ -45,6 +46,7 @@ from langchain_core.messages import (
     ToolCall,
     ToolMessage,
 )
+from langchain_core.messages.tool import ToolCallChunk, tool_call_chunk
 from langchain_core.output_parsers import (
     JsonOutputParser,
     PydanticOutputParser,
@@ -1217,6 +1219,7 @@ class ChatCloudflareWorkersAI(BaseChatModel):
         chunk: Dict[str, Any],
         *,
         include_model_metadata: bool = True,
+        tool_call_sources: Optional[Set[str]] = None,
     ) -> Optional[ChatGenerationChunk]:
         """Convert an OpenAI-compatible SSE chunk to a LangChain chunk."""
         metadata = {}
@@ -1242,12 +1245,23 @@ class ChatCloudflareWorkersAI(BaseChatModel):
         delta = choice.get("delta") or choice.get("message") or {}
         response_text = _normalize_message_content(delta.get("content", ""))
 
+        tool_call_chunks = _convert_delta_to_tool_call_chunks(delta)
+        if tool_call_sources is not None:
+            source = "delta" if choice.get("delta") else "message"
+            tool_call_chunks = _keep_first_source(
+                tool_call_chunks, source, tool_call_sources
+            )
+
         generation_info = {}
         if "usage" in chunk:
             generation_info["usage"] = self._streaming_safe_usage(chunk["usage"])
 
         return ChatGenerationChunk(
-            message=AIMessageChunk(content=response_text, response_metadata=metadata),
+            message=AIMessageChunk(
+                content=response_text,
+                response_metadata=metadata,
+                tool_call_chunks=tool_call_chunks,
+            ),
             generation_info=generation_info or None,
         )
 
@@ -1381,6 +1395,7 @@ class ChatCloudflareWorkersAI(BaseChatModel):
             router_metadata_sent = False
             accumulated_content = ""
             model_metadata_sent = False
+            tool_call_sources: Set[str] = set()
             tool_calls_detected = False
 
             for line in response.iter_lines():
@@ -1404,7 +1419,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
 
                 if "choices" in chunk:
                     generation_chunk = self._create_openai_stream_chunk(
-                        chunk, include_model_metadata=not model_metadata_sent
+                        chunk,
+                        include_model_metadata=not model_metadata_sent,
+                        tool_call_sources=tool_call_sources,
                     )
                     if generation_chunk is None:
                         continue
@@ -1450,6 +1467,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
                             if tool_calls:
                                 tool_calls_detected = True
 
+                        tool_calls = _keep_first_source(
+                            tool_calls, "streamed_data", tool_call_sources
+                        )
                         # Create the message chunk -
                         # if tool calls exist, don't include content
                         if tool_calls:
@@ -1509,6 +1529,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
                             if tool_calls:
                                 tool_calls_detected = True
 
+                    tool_calls = _keep_first_source(
+                        tool_calls, "response", tool_call_sources
+                    )
                     # Create message chunk based on whether we have tool calls
                     if tool_calls:
                         message_chunk = AIMessageChunk(
@@ -1582,6 +1605,7 @@ class ChatCloudflareWorkersAI(BaseChatModel):
 
             accumulated_content = ""
             model_metadata_sent = False
+            tool_call_sources: Set[str] = set()
 
             async for line in response.aiter_lines():
                 # Handle both string and bytes cases
@@ -1604,7 +1628,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
 
                 if "choices" in chunk:
                     generation_chunk = self._create_openai_stream_chunk(
-                        chunk, include_model_metadata=not model_metadata_sent
+                        chunk,
+                        include_model_metadata=not model_metadata_sent,
+                        tool_call_sources=tool_call_sources,
                     )
                     if generation_chunk is None:
                         continue
@@ -1668,6 +1694,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
                             # Not a complete JSON yet, continue streaming
                             pass
 
+                        tool_calls = _keep_first_source(
+                            tool_calls, "streamed_data", tool_call_sources
+                        )
                         message_chunk = AIMessageChunk(
                             content=response_text if response_text is not None else "",
                             tool_calls=tool_calls,  # type: ignore
@@ -1727,6 +1756,9 @@ class ChatCloudflareWorkersAI(BaseChatModel):
                         # Not a complete JSON yet, continue streaming
                         pass
 
+                    tool_calls = _keep_first_source(
+                        tool_calls, "response", tool_call_sources
+                    )
                     message_chunk = AIMessageChunk(
                         content=response_text if response_text is not None else "",
                         tool_calls=tool_calls,  # type: ignore
@@ -2598,6 +2630,40 @@ def _convert_message_to_dict(message: BaseMessage) -> dict:
             message_dict[key] = value
 
     return message_dict
+
+
+def _convert_delta_to_tool_call_chunks(delta: Dict[str, Any]) -> List[ToolCallChunk]:
+    """Convert streamed OpenAI-compatible tool call deltas to LangChain chunks.
+
+    The name and id arrive first and the arguments follow in pieces that share
+    an `index`, which langchain_core uses to merge them into one tool call.
+    """
+    chunks: List[ToolCallChunk] = []
+    for raw_tool_call in delta.get("tool_calls") or []:
+        if not isinstance(raw_tool_call, dict):
+            continue
+        function = raw_tool_call.get("function") or {}
+        name = function.get("name")
+        args = function.get("arguments")
+        tool_id = raw_tool_call.get("id")
+        # Workers AI can close a call with an entry whose fields are all null.
+        if not (name or args or tool_id):
+            continue
+        if isinstance(args, dict):
+            args = json.dumps(args)
+        chunks.append(
+            tool_call_chunk(
+                name=name, args=args, id=tool_id, index=raw_tool_call.get("index")
+            )
+        )
+    return chunks
+
+
+def _keep_first_source(calls: List[Any], source: str, seen: Set[str]) -> List[Any]:
+    """Drop tool calls that an answer repeats in another place or format."""
+    if calls and not seen:
+        seen.add(source)
+    return calls if source in seen else []
 
 
 def _lc_tool_call_to_cf_tool_call(tool_call: ToolCall) -> dict:
